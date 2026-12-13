@@ -99,6 +99,7 @@ function startGame(missionId, gameSeed) {
   refreshIntents();
   $('title-screen').style.display = 'none';
   $('end-screen').style.display = 'none';
+  document.querySelector('.panel-col').style.display = 'flex';
   $('game-ui').style.display = 'flex';
   selectHero(heroesAlive(ui.state)[0]);
   playSound('turn');
@@ -209,7 +210,8 @@ function buildShovePreview(target) {
   ui.previewTarget = target;
   ui.shovePreview = { from: { x: target.x, y: target.y }, to: { x: out.tx, y: out.ty }, kind: out.kind };
   const cost = moveCostTo(eff.x, eff.y);
-  const big = out.kind === 'drown' ? 'SHOVE · DROWN' : out.kind === 'stun' ? 'SHOVE · STUN' : out.kind === 'anchored' ? 'ANCHORED' : 'SHOVE · PUSH';
+  const big = out.kind === 'anchored' ? 'ANCHORED'
+    : '<span class="big-small">SHOVE</span><span class="big-huge">' + (out.kind === 'drown' ? 'DROWN' : out.kind === 'stun' ? 'STUN' : 'PUSH') + '</span>';
   const landing = out.kind === 'drown' ? 'Landing ' + cellName(out.tx, out.ty) + ' · water'
     : out.kind === 'push' ? 'Landing ' + cellName(out.tx, out.ty) + ' · free'
     : out.kind === 'stun' ? 'Blocked at ' + cellName(out.tx, out.ty) + ' · stays, skips next activation'
@@ -240,7 +242,7 @@ function buildNovaPreview(cx, cy) {
   ui.previewTarget = null;
   ui.preview = {
     title: 'Mage · Ember Nova · ' + cellName(cx, cy),
-    big: targets.length + ' HIT · ' + (targets.length * COMBAT.novaDmg) + ' DMG',
+    big: '<span class="big-line">' + targets.length + ' HIT</span><span class="big-line">' + (targets.length * COMBAT.novaDmg) + ' DMG</span>',
     rows: targets.map((t) => targetLabel(t) + ' · ' + cellName(t.x, t.y) + ' · ' + t.hp + ' → ' + Math.max(0, t.hp - COMBAT.novaDmg)),
     note: 'Exactly 5 to every enemy in the 3×3 · always hits · CD 3',
     confirmLabel: 'Confirm Nova',
@@ -630,14 +632,28 @@ function showEnd() {
     if (r.won) done[ui.state.missionId] = Math.max(done[ui.state.missionId] || 0, r.score);
     localStorage.setItem('lanternkeep-progress', JSON.stringify(done));
   } catch { /* progress is optional */ }
-  $('end-title').textContent = r.won ? 'VICTORY · ' + (r.ending === 'HELD' ? 'HELD · ' : '') + r.grade + ' · ' + fmtScore(r.score) : 'DEFEAT · 0';
+  $('end-title').textContent = r.won ? (r.ending === 'HELD' ? 'HELD' : 'VICTORY') : 'DEFEAT';
   $('end-reason').textContent = r.reason;
   $('end-grade').textContent = r.won ? r.grade : '—';
+  // Recent events come from the real battle log: every miss is
+  // re-stated as roll > chance so the reason survives at a glance.
+  const recent = [];
+  for (const l of ui.state.log) {
+    const m = l.text.match(/MISS · ([A-Z ]+) · roll (\d+) vs (\d+)%/);
+    if (m) recent.push('R' + l.turn + ' · MISS · ' + m[1].trim() + ' · ' + m[2] + ' > ' + m[3] + '%');
+  }
+  const lastHit = [...ui.state.log].reverse().find((l) => l.text.startsWith('HIT '));
+  if (lastHit) recent.push('R' + lastHit.turn + ' · ' + lastHit.text);
   $('end-stats').innerHTML =
-    '<div class="end-line">' + r.kills + '/' + r.totalEnemies + ' defeated · ' + r.lighthouseHp + '/40 light · ' + r.heroesStanding + '/4 heroes · round ' + r.turns + '/' + r.cap + ' · waves ' + r.waves + '/' + r.totalWaves + '</div>' +
-    (r.ending === 'HELD' ? '<div class="end-line">' + r.enemiesRemaining + ' foe' + (r.enemiesRemaining === 1 ? '' : 's') + ' remaining — held through round ' + r.cap + '</div>' : '') +
-    '<div class="end-parts">' + r.parts.kills + ' kills + ' + r.parts.light + ' light + ' + r.parts.heroes + ' heroes + ' + r.parts.rounds + ' rounds = <b>' + fmtScore(r.score) + '</b></div>' +
-    '<div class="end-parts small">' + r.parts.kills + ' + ' + r.parts.light + ' + ' + r.parts.heroes + ' + ' + r.parts.rounds + '</div>';
+    '<div class="end-score">' + fmtScore(r.score) + '</div>' +
+    '<div class="end-defeated">' + r.kills + '/' + r.totalEnemies + ' DEFEATED</div>' +
+    '<div class="end-light">' + r.lighthouseHp + '/40 LIGHT · ' + r.heroesStanding + '/4 HEROES</div>' +
+    '<div class="end-meta">Round ' + r.turns + '/' + r.cap + ' · Waves ' + r.waves + '/' + r.totalWaves + '</div>' +
+    (r.ending === 'HELD' ? '<div class="end-meta">' + r.enemiesRemaining + ' foe' + (r.enemiesRemaining === 1 ? '' : 's') + ' remaining — held through round ' + r.cap + '</div>' : '') +
+    '<div class="end-breakdown"><div>Kills +' + r.parts.kills + '</div><div>Light +' + r.parts.light + '</div><div>Heroes +' + r.parts.heroes + '</div><div>Unused rounds +' + r.parts.rounds + '</div></div>' +
+    (recent.length ? '<div class="end-recent"><h3>RECENT EVENTS</h3>' + recent.map((t) => '<div class="log-line">' + escapeHtml(t) + '</div>').join('') + '</div>' : '');
+  // The result panel replaces the rail: no legend beneath it.
+  document.querySelector('.panel-col').style.display = 'none';
   const idx = MISSIONS.findIndex((m) => m.id === ui.state.missionId);
   $('next-mission-btn').style.display = r.won && idx >= 0 && idx < MISSIONS.length - 1 ? 'inline-block' : 'none';
   $('end-screen').style.display = 'flex';
@@ -665,7 +681,7 @@ $('end-turn-btn').addEventListener('click', () => ui.endTurn());
 $('mute-btn').addEventListener('click', () => { setMuted(!isMuted()); $('mute-btn').textContent = isMuted() ? 'Sound: off' : 'Sound: on'; });
 $('threat-btn').addEventListener('click', () => {
   ui.threatHatch = !ui.threatHatch;
-  $('threat-btn').textContent = ui.threatHatch ? 'Threat: hatch' : 'Threat: chevrons';
+  $('threat-btn').textContent = ui.threatHatch ? 'Threat: full' : 'Threat: chevrons';
 });
 $('help-btn').addEventListener('click', () => { $('help-panel').style.display = $('help-panel').style.display === 'block' ? 'none' : 'block'; });
 $('title-btn').addEventListener('click', () => {

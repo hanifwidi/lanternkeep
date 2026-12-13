@@ -22,6 +22,7 @@ const PALETTE = {
 export function drawBoard(ctx, state, ui, now) {
   ctx.clearRect(0, 0, BOARD_W, BOARD_H);
   drawTerrain(ctx, state, now);
+  drawLighthouseGlow(ctx, state);
   drawWaveWarnings(ctx, state, ui);
   drawThreat(ctx, state, ui);
   drawMoveTiles(ctx, ui);
@@ -114,41 +115,48 @@ function drawWaveWarnings(ctx, state, ui) {
   }
 }
 
-// Threat: magenta corner chevrons at low fill; optional 10%
-// diagonal hatching via the toggle. Threatened units (current
-// intent targets) get a chevron marker above them.
+// Threat, default view: no markers on empty tiles — one 14px
+// pink chevron above each hero a raider currently targets. The
+// full tile viz (corner chevrons + 10% diagonal hatch) lives
+// behind the Threat toggle or an inspected raider.
 function drawThreat(ctx, state, ui) {
-  if (state.phase !== 'player' || !ui.threat) return;
-  const tiles = ui.inspectedId && ui.possible ? ui.possible.get(ui.inspectedId) : ui.threat;
-  if (!tiles) return;
-  ctx.fillStyle = 'rgba(232,121,249,0.9)';
-  for (const k of tiles) {
-    const [x, y] = k.split(',').map(Number);
-    const [px, py] = tileXY(x, y);
-    // corner chevrons (top-left + bottom-right)
-    ctx.beginPath();
-    ctx.moveTo(px + 4, py + 14); ctx.lineTo(px + 14, py + 4); ctx.lineTo(px + 14, py + 10); ctx.lineTo(px + 10, py + 14);
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(px + TILE - 4, py + TILE - 14); ctx.lineTo(px + TILE - 14, py + TILE - 4); ctx.lineTo(px + TILE - 14, py + TILE - 10); ctx.lineTo(px + TILE - 10, py + TILE - 14);
-    ctx.closePath(); ctx.fill();
-    if (ui.threatHatch || ui.inspectedId) {
-      ctx.strokeStyle = 'rgba(232,121,249,0.35)'; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(px + 6, py + TILE - 6); ctx.lineTo(px + TILE - 6, py + 6);
-      ctx.stroke();
+  if (state.phase !== 'player') return;
+  if (ui.threatHatch || ui.inspectedId) {
+    const tiles = ui.inspectedId && ui.possible ? ui.possible.get(ui.inspectedId) : ui.threat;
+    if (tiles) {
+      ctx.fillStyle = 'rgba(232,121,249,0.9)';
+      for (const k of tiles) {
+        const [x, y] = k.split(',').map(Number);
+        const [px, py] = tileXY(x, y);
+        ctx.beginPath();
+        ctx.moveTo(px + 4, py + 14); ctx.lineTo(px + 14, py + 4); ctx.lineTo(px + 14, py + 10); ctx.lineTo(px + 10, py + 14);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(px + TILE - 4, py + TILE - 14); ctx.lineTo(px + TILE - 14, py + TILE - 4); ctx.lineTo(px + TILE - 14, py + TILE - 10); ctx.lineTo(px + TILE - 10, py + TILE - 14);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(232,121,249,0.35)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + 6, py + TILE - 6); ctx.lineTo(px + TILE - 6, py + 6);
+        ctx.stroke();
+      }
     }
   }
-  // Chevron markers over current intent targets.
   if (ui.intents) {
-    ctx.fillStyle = '#e879f9';
+    const seen = new Set();
     for (const plan of ui.intents.values()) {
-      if (!plan.attack) continue;
-      const tx = plan.attack.x, ty = plan.attack.y;
-      const cx = tx * TILE + TILE / 2, cy = ty * TILE + 8;
+      if (!plan.attack || plan.attack.kind === 'lighthouse') continue;
+      // A previewed hero is threatened at its destination tile.
+      const gx = ui.ghost && ui.selected && plan.attack.id === ui.selected.id ? ui.ghost.x : plan.attack.x;
+      const gy = ui.ghost && ui.selected && plan.attack.id === ui.selected.id ? ui.ghost.y : plan.attack.y;
+      const k = gx + ',' + gy;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const cx = gx * TILE + TILE / 2, cy = gy * TILE + 4;
       ctx.beginPath();
-      ctx.moveTo(cx - 7, cy); ctx.lineTo(cx + 7, cy); ctx.lineTo(cx, cy + 8);
-      ctx.closePath(); ctx.fill();
+      ctx.moveTo(cx - 7, cy); ctx.lineTo(cx + 7, cy); ctx.lineTo(cx, cy + 9);
+      ctx.closePath();
+      ctx.fillStyle = '#e879f9'; ctx.fill();
+      ctx.strokeStyle = 'rgba(6,10,20,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
   }
 }
@@ -162,12 +170,6 @@ function drawMoveTiles(ctx, ui) {
     ctx.fillRect(px + 1, py + 1, TILE - 2, TILE - 2);
     ctx.strokeStyle = 'rgba(147,197,253,0.55)'; ctx.lineWidth = 1.5;
     ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2);
-  }
-  // Hollow origin base while a ghost destination is previewed.
-  if (ui.ghost) {
-    const [px, py] = tileXY(ui.selected.x, ui.selected.y);
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2 + 8, 24, 0, Math.PI * 2); ctx.stroke();
   }
 }
 
@@ -210,9 +212,9 @@ function drawNovaArea(ctx, ui) {
   const xs = ui.novaArea.map((t) => t.x), ys = ui.novaArea.map((t) => t.y);
   const x0 = Math.min(...xs) * TILE, y0 = Math.min(...ys) * TILE;
   const x1 = (Math.max(...xs) + 1) * TILE, y1 = (Math.max(...ys) + 1) * TILE;
-  ctx.fillStyle = 'rgba(251,146,60,0.13)';
+  ctx.fillStyle = 'rgba(251,146,60,0.08)';
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  ctx.strokeStyle = 'rgba(253,186,116,0.98)'; ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(253,186,116,0.98)'; ctx.lineWidth = 6;
   ctx.strokeRect(x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4);
 }
 
@@ -230,15 +232,27 @@ function drawPath(ctx, ui) {
   ctx.beginPath(); ctx.arc(end.x * TILE + TILE / 2, end.y * TILE + TILE / 2 + 8, 13, 0, Math.PI * 2); ctx.stroke();
 }
 
+// Warm glow + narrow beam, painted under every overlay and
+// unit at 8–12% so the light reads without hiding the board.
+function drawLighthouseGlow(ctx, state) {
+  const lh = state.grid.lighthouse;
+  const cx = lh.x * TILE + TILE / 2, cy = lh.y * TILE + TILE / 2 - 22;
+  const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, TILE * 2.1);
+  grad.addColorStop(0, 'rgba(255,214,120,0.11)');
+  grad.addColorStop(1, 'rgba(255,214,120,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(cx, cy, TILE * 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,214,120,0.08)';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(BOARD_W, TILE * 0.4);
+  ctx.lineTo(BOARD_W, TILE * 1.7);
+  ctx.closePath(); ctx.fill();
+}
+
 function drawLighthouse(ctx, state, now) {
   const lh = state.grid.lighthouse;
   const cx = lh.x * TILE + TILE / 2, cy = lh.y * TILE + TILE / 2;
-  const pulse = 0.16 + 0.04 * Math.sin(now / 700);
-  const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, TILE * 1.6);
-  grad.addColorStop(0, 'rgba(255,214,120,' + (pulse + 0.12) + ')');
-  grad.addColorStop(1, 'rgba(255,214,120,0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(cx, cy, TILE * 1.6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#e8e4d8';
   ctx.beginPath();
   ctx.moveTo(cx - 15, cy + 30); ctx.lineTo(cx - 9, cy - 16); ctx.lineTo(cx + 9, cy - 16); ctx.lineTo(cx + 15, cy + 30);
@@ -272,6 +286,9 @@ function drawHpBar(ctx, x, y, w, hp, maxHp, color) {
 
 function drawIntentArrows(ctx, state, ui) {
   if (!ui.intents || state.phase !== 'player') return;
+  // A committed preview (attack, Shove, Nova…) owns the frame:
+  // unrelated enemy intent lines step aside until it resolves.
+  if (ui.shovePreview || ui.novaArea || (ui.preview && ui.preview.action)) return;
   for (const e of state.units) {
     if (!e.alive || e.role !== 'enemy') continue;
     const plan = ui.intents.get(e.id);
@@ -301,12 +318,17 @@ function drawUnits(ctx, state, ui, now) {
   const sorted = [...state.units].filter((u) => u.alive).sort((a, b) => a.y - b.y);
   for (const u of sorted) {
     const rp = ui.renderPos.get(u.id) || { x: u.x, y: u.y };
-    // While a ghost destination is previewed, the origin is a
-    // hollow base: faint silhouette only, no labels.
+    // While a destination is previewed the origin holds only a
+    // hollow 42px cyan ring — never a second character.
     const hollow = ui.ghost && ui.selected && u.id === ui.selected.id && !u.moved;
-    drawUnit(ctx, state, ui, u, rp.x, rp.y, now, hollow ? 'hollow' : false);
+    if (hollow) {
+      ctx.strokeStyle = 'rgba(34,211,238,0.55)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(u.x * TILE + TILE / 2, u.y * TILE + TILE / 2 + 10, 21, 0, Math.PI * 2); ctx.stroke();
+      continue;
+    }
+    drawUnit(ctx, state, ui, u, rp.x, rp.y, now, false);
   }
-  // Ghost preview of the selected hero at its destination.
+  // The previewed destination shows the hero at full strength.
   if (ui.ghost && ui.selected && ui.selected.alive && !ui.selected.moved) {
     drawUnit(ctx, state, ui, ui.selected, ui.ghost.x, ui.ghost.y, now, true);
   }
@@ -317,8 +339,6 @@ function drawUnit(ctx, state, ui, u, gx, gy, now, ghost) {
   const def = defOf(u.kind);
   const isSel = !ghost && ui.selected && ui.selected.id === u.id;
   ctx.save();
-  if (ghost === true) ctx.globalAlpha = 0.55;
-  if (ghost === 'hollow') ctx.globalAlpha = 0.25;
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(cx, cy + 24, 22, 7, 0, 0, Math.PI * 2); ctx.fill();
   // Base shape differs by side: round for heroes, diamond for foes.
@@ -355,7 +375,7 @@ function drawUnit(ctx, state, ui, u, gx, gy, now, ghost) {
   if (u.stunned) drawIcon(ctx, cx + 20, cy - 28, 'stun');
   if (u.bulwark) drawIcon(ctx, cx - 20, cy - 28, 'shield');
   if (u.role === 'enemy' && state.bulwarkMarks && state.bulwarkMarks.has(u.id)) drawIcon(ctx, cx - 20, cy - 28, 'taunt');
-  if (u.role === 'enemy' && ui.intents && ui.intents.has(u.id) && state.phase === 'player') {
+  if (u.role === 'enemy' && ui.intents && ui.intents.has(u.id) && state.phase === 'player' && !ui.shovePreview && !ui.novaArea) {
     const plan = ui.intents.get(u.id);
     const kind = plan.taunted ? 'taunt' : plan.kind === 'attack-lighthouse' ? 'flame' : plan.kind === 'attack-hero' ? 'sword' : plan.kind === 'stunned' ? 'stun' : 'boot';
     drawIcon(ctx, cx, cy - 50, kind);
@@ -374,22 +394,25 @@ function drawSilhouette(ctx, kind, cx, cy, def, dim) {
   ctx.strokeStyle = def.color;
   ctx.lineWidth = 3.5;
   ctx.lineCap = 'round';
-  const head = () => { ctx.beginPath(); ctx.arc(0, -11, 6.5, 0, Math.PI * 2); ctx.fill(); };
-  const body = (w) => { ctx.beginPath(); ctx.moveTo(-w, 17); ctx.lineTo(-w + 3, -4); ctx.lineTo(w - 3, -4); ctx.lineTo(w, 17); ctx.closePath(); ctx.fill(); };
+  // 2.5px dark outline on every filled shape so silhouettes
+  // separate from stone, sand and the lighthouse glow alike.
+  const ink = () => { ctx.strokeStyle = 'rgba(6,10,20,0.9)'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.strokeStyle = def.color; ctx.lineWidth = 3.5; };
+  const head = () => { ctx.beginPath(); ctx.arc(0, -11, 6.5, 0, Math.PI * 2); ctx.fill(); ink(); };
+  const body = (w) => { ctx.beginPath(); ctx.moveTo(-w, 17); ctx.lineTo(-w + 3, -4); ctx.lineTo(w - 3, -4); ctx.lineTo(w, 17); ctx.closePath(); ctx.fill(); ink(); };
   switch (def.shape) {
     case 'knight': // square shield
       body(11); head();
       ctx.fillRect(-2, -24, 4, 9);
       ctx.beginPath();
       ctx.moveTo(-16, -4); ctx.lineTo(-5, -4); ctx.lineTo(-5, 14); ctx.lineTo(-16, 14);
-      ctx.closePath(); ctx.fill();
+      ctx.closePath(); ctx.fill(); ink();
       ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2; ctx.strokeRect(-14, -2, 7, 14);
       ctx.strokeStyle = def.color; ctx.lineWidth = 3.5;
       ctx.beginPath(); ctx.moveTo(9, 13); ctx.lineTo(19, -9); ctx.stroke();
       break;
     case 'archer': // curved bow
       body(9); head();
-      ctx.beginPath(); ctx.moveTo(-7, -15); ctx.lineTo(0, -24); ctx.lineTo(7, -15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-7, -15); ctx.lineTo(0, -24); ctx.lineTo(7, -15); ctx.closePath(); ctx.fill(); ink();
       ctx.beginPath(); ctx.arc(12, 0, 14, -1.25, 1.25); ctx.stroke();
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(16, -13); ctx.lineTo(16, 13); ctx.stroke();
@@ -397,11 +420,11 @@ function drawSilhouette(ctx, kind, cx, cy, def, dim) {
       ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(16, 0); ctx.stroke();
       break;
     case 'mage': // triangular mantle
-      ctx.beginPath(); ctx.moveTo(-14, 17); ctx.lineTo(0, -8); ctx.lineTo(14, 17); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-14, 17); ctx.lineTo(0, -8); ctx.lineTo(14, 17); ctx.closePath(); ctx.fill(); ink();
       head();
-      ctx.beginPath(); ctx.moveTo(-10, -15); ctx.lineTo(0, -32); ctx.lineTo(10, -15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-10, -15); ctx.lineTo(0, -32); ctx.lineTo(10, -15); ctx.closePath(); ctx.fill(); ink();
       ctx.beginPath(); ctx.moveTo(14, 17); ctx.lineTo(14, -17); ctx.stroke();
-      ctx.beginPath(); ctx.arc(14, -20, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(14, -20, 5, 0, Math.PI * 2); ctx.fill(); ink();
       break;
     case 'cleric': // round halo
       body(10); head();
@@ -435,7 +458,8 @@ function drawSilhouette(ctx, kind, cx, cy, def, dim) {
       body(9); head();
       ctx.beginPath(); ctx.moveTo(12, 15); ctx.lineTo(12, -9); ctx.stroke();
       ctx.fillStyle = '#ffb03c';
-      ctx.beginPath(); ctx.moveTo(12, -24); ctx.quadraticCurveTo(20, -13, 12, -7); ctx.quadraticCurveTo(4, -13, 12, -24); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(12, -24); ctx.quadraticCurveTo(20, -13, 12, -7); ctx.quadraticCurveTo(4, -13, 12, -24); ctx.fill(); ink();
+      ctx.fillStyle = def.color;
       break;
   }
   ctx.restore();
@@ -473,18 +497,18 @@ function drawShoveArrow(ctx, ui) {
   const x1 = from.x * TILE + TILE / 2, y1 = from.y * TILE + TILE / 2 + 8;
   const x2 = to.x * TILE + TILE / 2, y2 = to.y * TILE + TILE / 2 + 8;
   if (kind === 'drown') {
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(x2, y2, 26, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x2, y2, 29, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.strokeStyle = kind === 'drown' ? '#38bdf8' : '#fbbf24';
-  ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.lineWidth = 10; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   const ang = Math.atan2(y2 - y1, x2 - x1);
   ctx.fillStyle = ctx.strokeStyle;
   ctx.beginPath();
   ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - 18 * Math.cos(ang - 0.45), y2 - 18 * Math.sin(ang - 0.45));
-  ctx.lineTo(x2 - 18 * Math.cos(ang + 0.45), y2 - 18 * Math.sin(ang + 0.45));
+  ctx.lineTo(x2 - 24 * Math.cos(ang - 0.45), y2 - 24 * Math.sin(ang - 0.45));
+  ctx.lineTo(x2 - 24 * Math.cos(ang + 0.45), y2 - 24 * Math.sin(ang + 0.45));
   ctx.closePath(); ctx.fill();
 }
 
@@ -503,10 +527,12 @@ function drawFloaters(ctx, ui, now) {
     const t = f.frozen ? 0.3 : Math.min(1, (now - f.born) / 1100);
     if (t >= 1 && !f.frozen) continue;
     const x = f.x * TILE + TILE / 2;
-    const y = f.y * TILE + 16 - t * 22;
+    // Frozen Nova numbers sit low in the tile, clear of the
+    // 3×3 perimeter and the unit name above them.
+    const y = f.frozen ? f.y * TILE + 52 : f.y * TILE + 16 - t * 22;
     ctx.globalAlpha = f.frozen ? 1 : 1 - t * 0.6;
-    ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5;
+    ctx.font = 'bold ' + (f.size || 24) + 'px system-ui, sans-serif';
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = f.frozen ? 4 : 5;
     ctx.strokeText(f.text, x, y);
     ctx.fillStyle = f.color || '#fff';
     ctx.fillText(f.text, x, y);
@@ -518,13 +544,13 @@ function drawFloaters(ctx, ui, now) {
 
 export function renderStatus(el, state, ui) {
   const s = state;
-  el.textContent =
+  el.innerHTML =
     'LIGHT ' + s.lighthouse.hp + '/' + s.lighthouse.maxHp +
     ' · Round ' + s.turn + '/' + s.mission.cap +
     ' · Wave ' + wavesPlaced(s) + '/' + s.totalWaves +
     ' · Defeated ' + s.kills + '/' + s.totalEnemies +
     ' · ' + (s.phase === 'player' ? 'Your phase' : s.phase === 'enemy' ? 'Enemy phase' : s.phase === 'won' ? 'Victory' : 'Defeat') +
-    ' · Seed ' + s.seed;
+    ' <span class="seed-dim">Seed ' + s.seed + '</span>';
 }
 
 export function renderObjective(el, state, ui) {
@@ -540,25 +566,42 @@ export function renderObjective(el, state, ui) {
     (ui.lastResult ? '<br><span class="last-result">Last: ' + escapeHtml(ui.lastResult) + '</span>' : '');
 }
 
+// 28px portrait glyphs matching the board silhouettes.
+function portraitSvg(kind, def) {
+  const glyph = {
+    knight: '<path d="M9 5h10v8l-5 7-5-7z"/>',
+    archer: '<path d="M9 4a11 11 0 0 1 0 20" fill="none" stroke-width="2.5"/><path d="M6 14h13" fill="none" stroke-width="2"/>',
+    mage: '<path d="M14 3l8 19H6z"/>',
+    cleric: '<ellipse cx="14" cy="7" rx="6" ry="2.4" fill="none" stroke-width="2"/><circle cx="14" cy="15" r="5"/>',
+    raider: '<path d="M14 4l7 10-7 10-7-10z"/>',
+    slinger: '<circle cx="14" cy="14" r="7"/>',
+    brute: '<path d="M5 8h18v13H5z"/>',
+    torch: '<path d="M14 3c4 5 4 9 0 12-4-3-4-7 0-12z"/>',
+  }[kind] || '<circle cx="14" cy="14" r="6"/>';
+  return '<svg class="portrait" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="' + def.dark + '"/><g fill="' + def.color + '" stroke="' + def.color + '">' + glyph + '</g></svg>';
+}
+
 export function renderTurnStrip(el, state, ui) {
   const chips = ['<span class="strip-label">CHOOSE NEXT</span>'];
   for (const kind of HERO_ORDER) {
     const u = state.units.find((x) => x.kind === kind);
     const def = defOf(kind);
-    const cls = !u.alive ? 'chip down' : u.acted ? 'chip acted' : (ui.selected && ui.selected.id === u.id ? 'chip sel' : 'chip ready');
-    chips.push('<span class="' + cls + '">' + (u.acted && u.alive ? '✓ ' : '') + def.name + ' ' + (u.alive ? u.hp + '/' + u.maxHp : 'DOWN') + '</span>');
+    const sel = ui.selected && ui.selected.id === u.id && u.alive && !u.acted;
+    const cls = !u.alive ? 'chip down' : u.acted ? 'chip acted' : sel ? 'chip sel' : 'chip ready';
+    const label = !u.alive ? def.name + ' DOWN' : (u.acted ? '✓ ' : '') + (sel ? def.name.toUpperCase() : def.name);
+    chips.push('<span class="' + cls + '" title="' + def.name + ' ' + (u.alive ? u.hp + '/' + u.maxHp + ' HP' : 'down') + '">' + portraitSvg(kind, def) + label + '</span>');
   }
-  chips.push('<span class="strip-label enemy-label">ENEMY PHASE</span>');
+  chips.push('<span class="strip-divider"></span><span class="strip-label enemy-label">ENEMY</span>');
   for (const e of enemiesAlive(state)) {
     const plan = ui.intents ? ui.intents.get(e.id) : null;
-    let intent = 'advance';
+    let intent = 'advance toward the light';
     if (plan) {
-      if (plan.kind === 'stunned') intent = 'STUNNED';
-      else if (plan.taunted) intent = 'TAUNTED → KNIGHT ' + plan.pv.hit + '%·' + plan.pv.dmg;
-      else if (plan.attack && plan.attack.kind === 'lighthouse') intent = '→ Light ' + plan.pv.dmg;
-      else if (plan.attack) intent = '→ ' + defOf(plan.attack.kind).name + ' ' + plan.pv.hit + '%·' + plan.pv.dmg;
+      if (plan.kind === 'stunned') intent = 'STUNNED — skips its activation';
+      else if (plan.taunted) intent = 'TAUNTED → KNIGHT ' + plan.pv.hit + '% · ' + plan.pv.dmg + ' DMG';
+      else if (plan.attack && plan.attack.kind === 'lighthouse') intent = 'NOW → Light ' + plan.pv.dmg + ' fixed';
+      else if (plan.attack) intent = 'NOW → ' + defOf(plan.attack.kind).name + ' ' + plan.pv.hit + '% · ' + plan.pv.dmg + ' DMG';
     }
-    chips.push('<span class="chip foe">#' + String(e.spawnId).padStart(2, '0') + ' ' + defOf(e.kind).name + ' ' + intent + '</span>');
+    chips.push('<span class="chip foe" title="#' + String(e.spawnId).padStart(2, '0') + ' ' + defOf(e.kind).name + ' ' + e.hp + '/' + e.maxHp + ' HP — ' + intent + '">' + portraitSvg(e.kind, defOf(e.kind)) + '#' + String(e.spawnId).padStart(2, '0') + '</span>');
   }
   el.innerHTML = chips.join('');
 }
@@ -576,14 +619,14 @@ export function renderUnitCard(el, state, ui) {
   const abs = (def.abilities || []).map((a, i) => {
     const ready = state.turn >= (u.readyRound[a.id] || 1);
     const cdText = ready ? 'Ready' : 'Ready round ' + (u.readyRound[a.id] || 1);
-    return '<button class="ability' + (ui.mode === a.id ? ' active' : '') + '" data-ability="' + a.id + '"' + (!ready || u.acted ? ' disabled' : '') + '>' +
-      (i + 1) + ' · ' + a.name + ' <span class="cd">' + cdText + '</span><small>' + a.desc + '</small></button>';
+    return '<button class="ability' + (ui.mode === a.id ? ' active' : '') + '" data-ability="' + a.id + '" title="' + escapeHtml(a.desc) + '"' + (!ready || u.acted ? ' disabled' : '') + '>' +
+      (i + 1) + ' · ' + a.name + ' <span class="cd">' + cdText + '</span></button>';
   }).join('');
   el.innerHTML =
     '<div class="unit-head"><span class="unit-name" style="color:' + def.color + '">' + def.name.toUpperCase() + ' · MOVE ' + def.move + ' · RANGE ' + rangeText + '</span></div>' +
     '<div class="unit-stats">HP ' + u.hp + '/' + u.maxHp + ' · ' + def.weapon + ' · dmg ' + def.dmg + ' · at ' + cellName(u.x, u.y) + (ui.ghost && !u.moved ? ' → ' + cellName(ui.ghost.x, ui.ghost.y) : '') + '</div>' +
     '<div class="unit-blurb">' + def.blurb + '</div>' +
-    '<div class="unit-state">' + (u.acted ? 'Acted this round.' : u.moved ? 'Moved — attack, use a skill, Wait, or Undo.' : 'Hover a blue tile to preview the move; click to confirm. Attack from here or after moving.') + '</div>' +
+    '<div class="unit-state">' + (u.acted ? 'Acted this round.' : u.moved ? 'Moved — attack, skill, Wait, or Undo.' : 'Hover a blue tile to preview; click to confirm.') + '</div>' +
     abs +
     (!u.acted ? '<button class="ability wait-btn" data-action="wait">Wait (end this keeper\'s activation)</button>' : '') +
     (u.undo && !u.acted ? '<button class="ability undo" data-action="undo">Undo move</button>' : '');

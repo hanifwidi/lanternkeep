@@ -44,13 +44,13 @@ export function stageShot3(seed) {
   moveUnit(state, mage, 5, 4);
   const events = useAbility(state, mage, 'nova', { x: 7, y: 3 });
   const floaters = events.filter((e) => e.type === 'damage')
-    .map((e) => ({ x: e.x, y: e.y, text: '−' + e.actual, color: '#fdba74', frozen: true }));
+    .map((e) => ({ x: e.x, y: e.y, text: '−' + e.actual, color: '#fdba74', frozen: true, size: 38 }));
   const rows = events.filter((e) => e.type === 'damage')
     .map((e) => '#' + String(unitById(state, e.unitId).spawnId).padStart(2, '0') + ' · ' + e.hpBefore + ' → ' + e.hp);
   return {
     state, selectedId: 'mage', mode: 'nova-done', floaters,
     novaCenter: { x: 7, y: 3 },
-    novaSummary: { big: '3 HIT · 15 DMG', rows },
+    novaSummary: { big: '<span class="big-line">3 HIT</span><span class="big-line">15 DMG</span>', rows },
   };
 }
 
