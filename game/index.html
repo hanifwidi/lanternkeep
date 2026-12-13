@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LANTERNKEEP — Hold the causeway. Keep the light.</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark">✦</span>
+      <div>
+        <h1>LANTERNKEEP</h1>
+        <p>Hold the causeway. Keep the light.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="help-btn">How to play</button>
+      <button id="threat-btn">Threat: chevrons</button>
+      <button id="mute-btn">Sound: on</button>
+      <button id="title-btn">Missions</button>
+      <button id="end-turn-btn" class="primary">End Phase (E)</button>
+    </div>
+  </header>
+
+  <div id="help-panel">
+    <h2>How to play</h2>
+    <p>Four keepers defend the lighthouse (B5, 40 HP) on a stone causeway. Raiders arrive in scheduled waves — the next wave's landing tiles are marked one round ahead. Clear every wave by the round cap; on Last Watch you may also hold through round 10. You lose the moment the light falls or all keepers are down.</p>
+    <div class="help-grid">
+      <div><b>Move</b> — click a keeper, hover a blue tile to preview the move (the forecast and enemy intents update live), click again to confirm. Stone and raised stone cost 1, sand costs 2; water, crates, the light and every unit block. Undo works until you act.</div>
+      <div><b>Attack</b> — hover an enemy for the exact forecast: chance, damage, HP transition, and a STAY-vs-move comparison. Base hit 90%; damage never varies. Ranges are Manhattan; the Archer cannot shoot adjacent (TOO CLOSE) and reaches 4 only from high ground.</div>
+      <div><b>▲ High ground</b> — attacking from raised stone: +10% hit, +2 damage. The Archer's distance-4 shot from height is the extended band: −10%/−1.</div>
+      <div><b>🛡 Crate cover</b> — a shot whose line enters a crate's interior: −25% hit, −3 damage. Corner touches are clear. Misses explain themselves: MISS · CRATE COVER, MISS · EXTENDED RANGE or MISS · EVASION.</div>
+      <div><b>⇄ Flanking</b> — attacker and target share a row or column with an ally immediately beyond the target: +15% hit, +3 damage. Surround, then strike.</div>
+      <div><b>→ Shove</b> (Knight, CD 2) — push an adjacent enemy 1 tile for 3 damage. Into water it drowns; into a blocker it stays, takes 3 and skips its next activation. Brutes are ANCHORED.</div>
+      <div><b>Skills</b> — Bulwark (Knight, CD 3): +4 armor this enemy phase, enemies within 2 are TAUNTED → KNIGHT. Volley (Archer, CD 2): exactly two targets, 5 base each. Ember Nova (Mage, CD 3): 5 to every enemy in a 3×3 centered within range 1–3. Mend (Cleric, CD 2): +8 HP at range 0–3, self allowed, never repairs the light. CD N skips N full rounds.</div>
+      <div><b>Enemy intent</b> — arrows and icons show each raider's NOW plan (sword = attack, flame = light, boot = advance, ! = taunted). Magenta chevrons mark threat tiles; click a raider to see its POSSIBLE tiles. Torchbearers run for the light: 8 fixed damage, no roll.</div>
+      <div><b>Score</b> — 100 per kill + 10 per light HP + 50 per keeper standing + 25 per unused round. Defeat scores 0.</div>
+      <div><b>Keys</b> — arrows/WASD cursor, Enter confirm, Tab next keeper, 1-4 skills, U undo, E end phase, Esc cancel. The seed decides every roll: same seed + same moves = same battle.</div>
+    </div>
+  </div>
+
+  <section id="title-screen">
+    <h2 class="game-title">LANTERNKEEP</h2>
+    <p class="tagline">Hold the causeway. Keep the light.</p>
+    <p class="title-blurb">A turn-based tactics game of positioning: cover, flanking, high ground and a well-timed shove into the sea. Every shot previews its math, every raider telegraphs its intent, and the seed decides the rest.</p>
+    <div id="mission-list"></div>
+    <div class="skirmish-row">
+      <label for="skirmish-seed">Skirmish seed</label>
+      <input id="skirmish-seed" type="number" value="20261213" min="1" max="2147483646">
+      <button id="skirmish-btn">Play skirmish</button>
+    </div>
+    <p id="seed-line" class="seed-line"></p>
+  </section>
+
+  <main id="game-ui" style="display:none">
+    <div class="board-col">
+      <div id="status-line">—</div>
+      <div id="turn-strip"></div>
+      <canvas id="board" width="840" height="672"></canvas>
+      <div id="battle-log"></div>
+    </div>
+    <aside class="panel-col">
+      <div id="objective-line">—</div>
+      <div id="unit-card"></div>
+      <div id="preview-panel"></div>
+      <div class="legend">
+        <h3>Legend</h3>
+        <div><span class="sw move"></span> Move <span class="sw atk"></span> Targets <span class="sw threat"></span> Threat · <span class="sw high"></span> Raised +10/+2 <span class="sw cover"></span> Crate −25/−3 <span class="sw sand"></span> Sand ×2</div>
+        <div>Sword = attack · flame = light · boot = advance · ! = taunted · ✦ = stunned · amber dashes = next round's landings.</div>
+      </div>
+    </aside>
+    <section id="end-screen" style="display:none">
+      <h2 id="end-title">VICTORY</h2>
+      <p id="end-reason"></p>
+      <div id="end-grade">S</div>
+      <div id="end-stats"></div>
+      <div class="end-actions">
+        <button id="next-mission-btn" class="primary">Next Mission</button>
+        <button id="replay-btn">Replay (same seed)</button>
+        <button id="end-title-btn" onclick="document.getElementById('title-btn').click()">Missions</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
