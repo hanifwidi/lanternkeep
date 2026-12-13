@@ -20,10 +20,10 @@ const CDP_PORT = 9342;
 const MAX_BYTES = 256 * 1024;
 
 const ALL = [
-  { n: 1, file: '1-cover.jpg', expect: ['90% · 9 DMG', '14 → 5', 'STAY C4', '80% · 7', 'HIGH D4', '90% · 9', 'LIGHT 40/40', 'Round 1/7', 'Wave 1/2', 'Defeated 1/6', 'ARCHER · MOVE 4 · RANGE 2–4', 'CHOOSE NEXT', 'ENEMY PHASE', '#01', '#03', '✓ Knight', 'HIGH GROUND', 'CRATE COVER', 'FLANK'] },
-  { n: 2, file: '2-shove.jpg', expect: ['SHOVE · DROWN', '10 → 0', '2/4 move cost', 'Defeated 0/6', 'KNIGHT · MOVE 4 · RANGE 1', 'LIGHT 40/40', 'Round 1/7'] },
-  { n: 3, file: '3-nova.jpg', expect: ['3 HIT · 15 DMG', '32/40', 'Defeated 3/6', 'Wave 2/2', 'MAGE · MOVE 3', '14 → 9', '10 → 5', '12 → 7'] },
-  { n: 4, file: '4-victory.jpg', expect: ['VICTORY · S · 1,195', '6/6 defeated', '32/40 light', '4/4 heroes', 'round 4/7', 'waves 2/2', '600 + 320 + 200 + 75', 'Next Mission'] },
+  { n: 1, file: '1-cover.jpg', expect: ['90% · 9 DMG', '14 → 5', 'STAY C4', '80% · 7', 'HIGH D4', '90% · 9', 'LIGHT 40/40', 'Round 1/7', 'Wave 1/2', 'Defeated 1/6', 'ARCHER · MOVE 4 · RANGE 2–4', 'CHOOSE NEXT', 'ENEMY', '#01', '#03', '✓ Knight', 'ARCHER', 'Mage', 'Cleric', 'HIGH GROUND', 'CRATE COVER', 'FLANK'] },
+  { n: 2, file: '2-shove.jpg', expect: ['SHOVE', 'DROWN', '10 → 0', '2/4 move cost', 'Defeated 0/6', 'KNIGHT · MOVE 4 · RANGE 1', 'LIGHT 40/40', 'Round 1/7'] },
+  { n: 3, file: '3-nova.jpg', expect: ['3 HIT', '15 DMG', '32/40', 'Defeated 3/6', 'Wave 2/2', 'MAGE · MOVE 3', '14 → 9', '10 → 5', '12 → 7'] },
+  { n: 4, file: '4-victory.jpg', expect: ['VICTORY', '1,195', '6/6 DEFEATED', '32/40 LIGHT · 4/4 HEROES', 'Round 4/7', 'Waves 2/2', 'Kills +600', 'Light +320', 'Heroes +200', 'Unused rounds +75', 'MISS · EVASION · 99 > 90%', 'Next Mission'] },
 ];
 const wanted = process.argv.slice(2).map(Number);
 const shots = wanted.length ? ALL.filter((s) => wanted.includes(s.n)) : ALL;
